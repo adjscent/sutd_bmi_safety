@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MindRove sEMG Live</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>MindRove sEMG Live</h1>
+  <div class="stats">
+    <span id="conn" class="pill bad">disconnected</span>
+    <span class="pill" id="src">source -</span>
+    <span class="pill" id="rate">- Hz</span>
+    <span class="pill" id="battery" hidden></span>
+    <span class="pill" id="gaps" title="Since start: steps between board timestamps longer than 5 samples, and jumps in the board's packet counter">gaps 0</span>
+  </div>
+  <div id="message" class="message"></div>
+</header>
+
+<main class="layout">
+  <section class="card session">
+    <h2>Session</h2>
+    <div class="grid">
+      <label>Subject <input id="subject" placeholder="e.g. 1009883"></label>
+      <label>Session <input id="session" placeholder="e.g. baseline1_29Oct"></label>
+      <label>Condition
+        <select id="condition"></select>
+      </label>
+      <label id="customWrap" hidden>Attack name <input id="customCond" placeholder="attack_..."></label>
+      <label class="wide">Notes <input id="notes" placeholder="electrode placement, attack distance/power, ..."></label>
+    </div>
+    <div class="row">
+      <button id="markOn" title="Writes 1 into the Marker column of the next sample">Marker: attack on</button>
+      <button id="markOff" title="Writes 2 into the Marker column of the next sample">Marker: attack off</button>
+      <span class="hint" id="sessionInfo"></span>
+    </div>
+  </section>
+
+  <section class="card signal">
+    <div class="row between">
+      <h2>Signal (20-200 Hz band-pass, display only)</h2>
+      <div class="row">
+        <label class="inline">Window
+          <select id="span"><option>2</option><option selected>5</option><option>10</option></select> s</label>
+        <label class="inline">Scale &plusmn;
+          <select id="scale"><option value="0">auto</option><option>50</option><option selected>200</option><option>500</option><option>2000</option></select> &micro;V</label>
+        <button id="pause">Pause</button>
+      </div>
+    </div>
+    <canvas id="plot"></canvas>
+    <div id="rms" class="rms"></div>
+  </section>
+
+  <section class="card tabs-card">
+    <nav class="tabs">
+      <button data-tab="manual" class="active">Manual</button>
+      <button data-tab="auto">Automated</button>
+      <button data-tab="live">Live prediction</button>
+      <button data-tab="fake" id="fakeTabBtn" hidden>Fake source</button>
+    </nav>
+
+    <div class="tab" id="tab-manual">
+      <div class="grid">
+        <label>Gesture <select id="mGesture"></select></label>
+        <label>Duration (s) <input id="mDuration" type="number" min="0.5" step="0.5" value="3"></label>
+        <label>Set <input id="mSet" type="number" min="1" placeholder="next free"></label>
+      </div>
+      <div class="row">
+        <button id="mRecord" class="primary">Record &amp; save</button>
+        <span id="mStatus" class="hint"></span>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-auto" hidden>
+      <div class="grid">
+        <label>Sets per motion <input id="aSets" type="number" min="1" value="5"></label>
+        <label>Start cooldown (s) <input id="aCool" type="number" min="0" value="10"></label>
+        <label>Prep (s) <input id="aPrep" type="number" min="0" value="3"></label>
+        <label>Capture (s) <input id="aCap" type="number" min="0.5" step="0.5" value="3"></label>
+        <label>Between motions (s) <input id="aBetween" type="number" min="0" value="5"></label>
+      </div>
+      <div class="row">
+        <button id="aStart" class="primary">Start automated recording</button>
+        <button id="aStop" disabled>Stop</button>
+      </div>
+      <div class="auto-view">
+        <div class="phase-box" id="aBox" data-phase="idle">
+          <div class="phase-line"><span id="aPhase">Idle</span> <span class="count" id="aCount"></span></div>
+          <div class="motion" id="aMotion">-</div>
+          <div class="instr" id="aInstr"></div>
+          <div class="set" id="aSet"></div>
+          <div class="hint" id="aMsg">Set subject, session and condition, then start.</div>
+        </div>
+        <video id="aVideo" muted loop playsinline></video>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-live" hidden>
+      <div class="live">
+        <div>
+          <div class="prediction" id="pGesture">-</div>
+          <div class="hint" id="pConf">Load or train a model.</div>
+          <div id="probs" class="probs"></div>
+        </div>
+        <div>
+          <h3>Model</h3>
+          <div class="row">
+            <select id="lModels"></select>
+            <button id="lLoad">Load</button>
+          </div>
+          <div class="hint" id="lInfo"></div>
+          <h3>Calibrate for this subject</h3>
+          <label>Model name <input id="lName" placeholder="subject_date"></label>
+          <div id="lSessions" class="checks"></div>
+          <button id="lTrain" class="primary">Train</button>
+          <h3>Correct</h3>
+          <p class="hint">Hold a gesture; if the prediction is wrong, press the gesture you are doing (labels the last second), then Apply.</p>
+          <div id="lCorrect" class="gesture-grid"></div>
+          <div class="row">
+            <button id="lApply">Apply</button>
+            <button id="lDiscard">Discard</button>
+            <span id="lPending" class="hint"></span>
+          </div>
+          <div id="replay" hidden>
+            <h3>Replay check</h3>
+            <div class="hint" id="replayInfo"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-fake" hidden>
+      <p class="hint">Synthetic signal for testing without the armband.</p>
+      <div class="grid">
+        <label>Simulated gesture <select id="fGesture"></select></label>
+        <label>Injected tone (Hz, 0 = off) <input id="fHz" type="number" min="0" value="0"></label>
+        <label>Tone amplitude (&micro;V) <input id="fUv" type="number" min="0" value="50"></label>
+      </div>
+      <button id="fApply">Apply</button>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
